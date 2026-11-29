@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>HABIBI FOOTBALL - NEON EXTREME</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080817;color:white;font-family:Arial,sans-serif;overflow:hidden}
+#app{height:100dvh;display:flex;flex-direction:column;background:radial-gradient(circle at center,#17133a,#070713 75%)}
+header{display:flex;justify-content:space-around;align-items:center;padding:12px 5px;background:#111126;border-bottom:1px solid #34305e}
+.stat{text-align:center;font-size:11px;color:#a9a5d9}
+.stat b{display:block;font-size:19px;color:#fff;margin-top:4px}
+h1{font-size:17px;color:#55eaff;text-shadow:0 0 12px #00cfff;margin:0}
+#arena{position:relative;flex:1;min-height:0}
+canvas{width:100%;height:100%;display:block}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#080817dd;text-align:center;padding:22px}
+.panel{max-width:340px;width:100%;padding:25px 18px;border:1px solid #4b3b9b;border-radius:20px;background:#15132b;box-shadow:0 0 30px #4524a966}
+.panel h2{color:#51eaff;text-shadow:0 0 15px #00cfff;font-size:27px}
+.panel p{color:#d1cbea;line-height:1.6}
+button{border:0;border-radius:12px;padding:14px 22px;background:linear-gradient(90deg,#00bfe8,#7652ff);color:white;font-size:17px;font-weight:bold}
+#controls{display:flex;justify-content:center;gap:12px;padding:10px;background:#111126}
+#controls button{font-size:13px;padding:10px 18px}
+small{color:#8d89b7;text-align:center;padding:7px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<div class="stat">SCORE<b id="score">0</b></div>
+<h1>HABIBI FOOTBALL</h1>
+<div class="stat">LEVEL<b id="level">1</b></div>
+<div class="stat">LIFE<b id="life">❤️❤️❤️</b></div>
+</header>
+<div id="arena">
+<canvas id="game"></canvas>
+<div id="overlay">
+<div class="panel">
+<h2>NEON EXTREME</h2>
+<p>⚡ AUTO BATTLE ARENA ⚡<br>Your player moves and shoots automatically.<br>Survive, defeat enemies and reach new levels!</p>
+<button id="start">START GAME</button>
+</div>
+</div>
+</div>
+<div id="controls">
+<button id="pause">Ⅱ PAUSE</button>
+<button id="sound">🔊 SOUND ON</button>
+<button id="restart">↻ RESTART</button>
+</div>
+<small>HABIBI FOOTBALL • AUTO BATTLE • NEON ARENA</small>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const overlay=document.getElementById('overlay');
+const scoreEl=document.getElementById('score');
+const levelEl=document.getElementById('level');
+const lifeEl=document.getElementById('life');
+let W=0,H=0,player,enemies=[],bullets=[],particles=[];
+let score=0,level=1,lives=3,playing=false,paused=false,sound=true;
+let last=0,spawn=0,fire=0,frame=0;
+function resize(){
+const r=canvas.getBoundingClientRect();
+const d=Math.min(devicePixelRatio||1,2);
+canvas.width=Math.floor(r.width*d);
+canvas.height=Math.floor(r.height*d);
+ctx.setTransform(d,0,0,d,0,0);
+W=r.width;H=r.height;
+if(player){player.x=W/2;player.y=H*.78}
+}
+window.addEventListener('resize',resize);
+resize();
+function reset(){
+score=0;level=1;lives=3;enemies=[];bullets=[];particles=[];
+player={x:W/2,y:H*.78,r:13,hp:3,dir:1,inv:0};
+playing=true;paused=false;spawn=0;fire=0;last=0;
+overlay.style.display='none';updateUI();
+}
+function updateUI(){
+scoreEl.textContent=score;levelEl.textContent=level;
+lifeEl.textContent='❤️'.repeat(lives)+'🖤'.repeat(3-lives);
+}
+function enemy(){
+const side=Math.random()<.5?0:W;
+enemies.push({x:side,y:30+Math.random()*H*.3,r:10+Math.random()*5,
+speed:35+level*8+Math.random()*25,hp:1+Math.floor(level/4),
+color:Math.random()<.5?'#ff3b9d':'#ff873b'});
+}
+function shoot(){
+let target=null,dist=Infinity;
+for(const e of enemies){
+const d=Math.hypot(e.x-player.x,e.y-player.y);
+if(d<dist){dist=d;target=e}
+}
+if(!target)return;
+const dx=target.x-player.x,dy=target.y-player.y;
+const len=Math.hypot(dx,dy)||1;
+bullets.push({x:player.x,y:player.y,vx:dx/len*390,vy:dy/len*390,r:4});
+}
+function burst(x,y,color){
+for(let i=0;i<9;i++){
+const a=Math.random()*Math.PI*2,s=30+Math.random()*130;
+particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5,color});
+}
+}
+function drawBackground(){
+ctx.fillStyle='#09091c';ctx.fillRect(0,0,W,H);
+ctx.strokeStyle='rgba(75,80,180,.18)';ctx.lineWidth=1;
+for(let x=0;x<W;x+=35){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+for(let y=0;y<H;y+=35){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+for(let i=0;i<35;i++){
+const x=(i*83+frame*.12)%W,y=(i*137+frame*.25)%H;
+ctx.fillStyle='rgba(100,210,255,.5)';ctx.fillRect(x,y,2,2);
+}
+}
+function draw(){
+drawBackground();
+for(const b of bullets){
+ctx.shadowBlur=15;ctx.shadowColor='#42f5ff';ctx.fillStyle='#b8ffff';
+ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();
+}
+for(const e of enemies){
+ctx.shadowBlur=18;ctx.shadowColor=e.color;ctx.fillStyle=e.color;
+ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();
+ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(e.x-3,e.y-2,2,0,7);ctx.arc(e.x+3,e.y-2,2,0,7);ctx.fill();
+}
+for(const p of particles){
+ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.color;
+ctx.fillRect(p.x,p.y,3,3);
+}
+ctx.globalAlpha=1;
+if(player){
+ctx.save();ctx.translate(player.x,player.y);
+ctx.shadowBlur=22;ctx.shadowColor='#00eaff';
+ctx.fillStyle=player.inv>0?'#fff':'#28dfff';
+ctx.beginPath();ctx.moveTo(0,-17);ctx.lineTo(14,12);ctx.lineTo(0,7);ctx.lineTo(-14,12);ctx.closePath();ctx.fill();
+ctx.restore();ctx.shadowBlur=0;
+}
+}
+function endGame(){
+playing=false;
+overlay.style.display='flex';
+overlay.innerHTML='<div class="panel"><h2>GAME OVER</h2><p>Your score: <b>'+score+'</b><br>Level reached: <b>'+level+'</b></p><button id="again">PLAY AGAIN</button></div>';
+document.getElementById('again').onclick=reset;
+}
+function update(dt){
+if(!playing||paused)return;
+frame+=dt*60;
+level=1+Math.floor(score/120);
+spawn+=dt;fire+=dt;
+if(spawn>Math.max(.35,1.3-level*.07)){enemy();spawn=0}
+if(fire>.42){shoot();fire=0}
+player.inv=Math.max(0,player.inv-dt);
+player.x+=player.dir*(65+level*3)*dt;
+if(player.x>W-20){player.x=W-20;player.dir=-1}
+if(player.x<20){player.x=20;player.dir=1}
+for(const e of enemies){
+const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;
+e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;
+if(d<e.r+player.r&&player.inv<=0){
+lives--;player.inv=1.3;burst(player.x,player.y,'#ff3b9d');updateUI();
+if(lives<=0){endGame();return}
+}
+if(e.y>H+30){e.y=-20;e.x=Math.random()*W}
+}
+for(let i=bullets.length-1;i>=0;i--){
+const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;
+if(b.x<0||b.x>W||b.y<0||b.y>H){bullets.splice(i,1);continue}
+for(let j=enemies.length-1;j>=0;j--){
+const e=enemies[j];
+if(Math.hypot(b.x-e.x,b.y-e.y)<b.r+e.r){
+bullets.splice(i,1);e.hp--;burst(e.x,e.y,e.color);
+if(e.hp<=0){enemies.splice(j,1);score+=10;updateUI()}
+break;
+}
+}
+}
+for(let i=particles.length-1;i>=0;i--){
+const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
+if(p.life<=0)particles.splice(i,1);
+}
+}
+function loop(t){
+const dt=Math.min((t-last)/1000||0,.04);last=t;
+update(dt);draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.getElementById('start').onclick=reset;
+document.getElementById('restart').onclick=reset;
+document.getElementById('pause').onclick=function(){
+if(!playing)return;
+paused=!paused;this.textContent=paused?'▶ RESUME':'Ⅱ PAUSE';
+};
+document.getElementById('sound').onclick=function(){
+sound=!sound;this.textContent=sound?'🔊 SOUND ON':'🔇 SOUND OFF';
+};
+})();
+</script>
+</body>
+</html>
